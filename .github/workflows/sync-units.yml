@@ -1,9 +1,12 @@
 name: Sync Dokkandle units
 
 on:
-  schedule:
-    - cron: '13,43 * * * *'
   workflow_dispatch:
+    inputs:
+      daily_sha:
+        description: 'Deployed DokkanDaily commit. Leave blank to refresh from the live site.'
+        type: string
+        required: false
 
 permissions:
   contents: write
@@ -23,32 +26,36 @@ jobs:
       - uses: actions/checkout@v6
         with:
           path: dokkanteams
-          # Most runs only need the data and its converter, not the 1,200+ portraits.
-          sparse-checkout: |
-            data
-            public/data
-            scripts
-            src/core
       - uses: actions/setup-node@v6
         with:
           node-version-file: dokkanteams/.node-version
 
-      - name: Compare the published list with the builder
+      - name: Compare the deployed list with the builder
         id: plan
+        env:
+          DAILY_SHA: ${{ inputs.daily_sha }}
         run: |
+          # Azure can still be switching containers. Read both JSON and portraits from
+          # the exact commit that built the deployed image.
+          site=https://dokkandle.net
+          if [[ -n "$DAILY_SHA" ]]; then
+            [[ "$DAILY_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid DokkanDaily commit"; exit 1; }
+            site="https://raw.githubusercontent.com/omni-/DokkanDaily/$DAILY_SHA/src/DokkanDaily/wwwroot"
+          fi
+          echo "DOKKANDLE_ROOT=$site" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --compressed --retry 3 --max-time 60 \
-            https://dokkandle.net/data/DokkanCharacterData.json -o "$RUNNER_TEMP/DokkanCharacterData.json"
-          node scripts/build-data.ts --main-site "$RUNNER_TEMP/DokkanCharacterData.json" --check | tee -a "$GITHUB_OUTPUT"
+            "$site/data/DokkanCharacterData.json" -o "$RUNNER_TEMP/DokkanCharacterData.json"
+          DOKKANDLE_ROOT="$site" node scripts/build-data.ts --main-site "$RUNNER_TEMP/DokkanCharacterData.json" --check | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v6
-        if: steps.plan.outputs.obtainment == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.plan.outputs.obtainment == 'true' || inputs.daily_sha == ''
         with:
           repository: omni-/DokkanWebScraper
           ref: 98833a2ae0e15fbc296f5e8ad3aa2e720ea34efe
           path: DokkanWebScraper
           persist-credentials: false
       - name: Classify new cards and recheck cards without banners
-        if: steps.plan.outputs.obtainment == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.plan.outputs.obtainment == 'true' || inputs.daily_sha == ''
         run: |
           npm ci --ignore-scripts --prefix ../DokkanWebScraper
           npm run obtainment -- "$RUNNER_TEMP/DokkanCharacterData.json"
@@ -57,9 +64,8 @@ jobs:
         run: npm run links
 
       - name: Build and publish changed data
-        if: steps.plan.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.plan.outputs.changed == 'true' || inputs.daily_sha == ''
         run: |
-          git sparse-checkout disable
           npm run data -- --main-site "$RUNNER_TEMP/DokkanCharacterData.json"
           git add -- public/data/units.json public/images/thumbs data/obtainment.json data/links.json
           if git diff --cached --quiet; then

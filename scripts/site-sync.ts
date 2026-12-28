@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { BuildResult } from '../src/core/dataset.ts';
 import type { Dataset } from '../src/core/types.ts';
 
-const site = 'https://dokkandle.net';
+const site = process.env.DOKKANDLE_ROOT ?? 'https://dokkandle.net';
 export const unitList = `${site}/data/DokkanCharacterData.json`;
 
 /** Compare the playable data, ignoring the input filename and the time of this check. */

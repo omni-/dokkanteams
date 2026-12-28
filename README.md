@@ -44,16 +44,20 @@ npm run build      # type check + production build into dist/
 
 ## Updating the character data
 
-[Sync Dokkandle units](https://github.com/omni-/dokkanteams/actions/workflows/sync-units.yml) checks
-[the main site's published list](https://dokkandle.net/data/DokkanCharacterData.json) every 30 minutes.
-It compares the converted cards and links, so changes to existing cards count and a new timestamp alone
-doesn't trigger a build. New cards get their premium or F2P labels from Dokkan Info and their thumbnails
-from Dokkandle. The workflow refreshes link effects if it finds a new link.
+DokkanDaily compares the incoming character file with [the live list](https://dokkandle.net/data/DokkanCharacterData.json)
+before deploying. When the list changes and the Azure deployment succeeds, DokkanDaily starts
+[Sync Dokkandle units](https://github.com/omni-/dokkanteams/actions/workflows/sync-units.yml).
+The builder reads the list and new portraits from the exact DokkanDaily commit deployed to Azure.
+It compares the converted cards and links, including edits to existing cards. A new timestamp alone
+doesn't trigger a build. New cards get their premium or F2P labels from Dokkan Info. The workflow
+refreshes link effects if it finds a new link.
 
 After tests and a production build pass, the workflow pushes the changed data to `main` for Cloudflare Pages
-to publish. A failed sync leaves the previous version online. The next scheduled run checks again.
-For an immediate check, select **Run workflow** on the Actions page. A manual run also rechecks cards
-without banners.
+to publish. A failed sync leaves the previous version online. To retry from the live site, select
+**Run workflow** and leave the commit blank. This also rechecks cards without banners.
+
+The DokkanDaily repository secret `DOKKANTEAMS_DISPATCH_TOKEN` needs **Actions – Read and write**
+on `omni-/dokkanteams` only. The builder uses its own workflow token to publish.
 
 ### Local scraper imports
 
