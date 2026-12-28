@@ -38,11 +38,24 @@ Needs Node 22.18 or newer (the data script runs TypeScript directly).
 ```bash
 npm ci
 npm run dev        # http://localhost:5173
-npm test           # Vitest, covers src/core
+npm test           # Vitest, covers src/core and the unit sync
 npm run build      # type check + production build into dist/
 ```
 
 ## Updating the character data
+
+[Sync Dokkandle units](https://github.com/omni-/dokkanteams/actions/workflows/sync-units.yml) checks
+[the main site's published list](https://dokkandle.net/data/DokkanCharacterData.json) every 30 minutes.
+It compares the converted cards and links, so changes to existing cards count and a new timestamp alone
+doesn't trigger a build. New cards get their premium or F2P labels from Dokkan Info and their thumbnails
+from Dokkandle. The workflow refreshes link effects if it finds a new link.
+
+After tests and a production build pass, the workflow pushes the changed data to `main` for Cloudflare Pages
+to publish. A failed sync leaves the previous version online. The next scheduled run checks again.
+For an immediate check, select **Run workflow** on the Actions page. A manual run also rechecks cards
+without banners.
+
+### Local scraper imports
 
 Data comes from [DokkanWebScraper](../DokkanWebScraper), which reads DokkanStats, premium or F2P comes
 from Dokkan Info, and link effects come from DokkanStats' link list.
@@ -63,7 +76,8 @@ npm run data -- ../DokkanWebScraper/data/20261109DokkanCharacterData.json
 ```
 
 `npm run data` writes `public/data/units.json` and copies any new thumbnails into `public/images/thumbs/`.
-Both are committed, so the deploy doesn't need to scrape. Commit them and push to `main` to publish.
+For a local import, publish the same list on Dokkandle first. Otherwise the next sync will restore the
+main site's list.
 
 `npm run obtainment` saves what Dokkan Info says about each card in `data/obtainment.json`, which is also
 committed, so later runs only look up new cards (about a second each). Cards on a summon banner are premium.

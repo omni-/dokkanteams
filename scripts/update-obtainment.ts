@@ -14,6 +14,7 @@ const BATCH_SIZE = 100;
 
 interface CardMeta {
   id: number;
+  name: string;
   obtainment: 'Summonable' | 'FreeToPlay' | 'Unknown';
 }
 
@@ -40,7 +41,13 @@ try {
       stdio: ['ignore', 'ignore', 'inherit'],
     });
 
-    for (const card of JSON.parse(readFileSync(scratch, 'utf8')) as CardMeta[]) {
+    const cards = JSON.parse(readFileSync(scratch, 'utf8')) as CardMeta[];
+    // The scraper also returns Unknown on network errors, with an empty card name.
+    // A failed request must not turn a premium card into a no-banner F2P card.
+    const found = new Set(cards.filter(card => card.name).map(card => card.id));
+    const missing = batch.filter(id => !found.has(id));
+    if (missing.length) throw new Error(`Dokkan Info lookup failed for ${missing.join(', ')}.`);
+    for (const card of cards) {
       const value: RecordedObtain = card.obtainment === 'Summonable' ? 'premium' : card.obtainment === 'FreeToPlay' ? 'f2p' : 'no-banner';
       obtainment[String(card.id)] = value;
       if (value === 'no-banner') withoutBanner++;

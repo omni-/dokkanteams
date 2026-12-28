@@ -1,0 +1,76 @@
+name: Sync Dokkandle units
+
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: sync-units
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: dokkanteams
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: dokkanteams
+          # Most runs only need the data and its converter, not the 1,200+ portraits.
+          sparse-checkout: |
+            data
+            public/data
+            scripts
+            src/core
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: dokkanteams/.node-version
+
+      - name: Compare the published list with the builder
+        id: plan
+        run: |
+          curl --fail --silent --show-error --compressed --retry 3 --max-time 60 \
+            https://dokkandle.net/data/DokkanCharacterData.json -o "$RUNNER_TEMP/DokkanCharacterData.json"
+          node scripts/build-data.ts --main-site "$RUNNER_TEMP/DokkanCharacterData.json" --check | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        if: steps.plan.outputs.obtainment == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          repository: omni-/DokkanWebScraper
+          ref: 98833a2ae0e15fbc296f5e8ad3aa2e720ea34efe
+          path: DokkanWebScraper
+          persist-credentials: false
+      - name: Classify new cards and recheck cards without banners
+        if: steps.plan.outputs.obtainment == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          npm ci --ignore-scripts --prefix ../DokkanWebScraper
+          npm run obtainment -- "$RUNNER_TEMP/DokkanCharacterData.json"
+      - name: Fetch missing link effects
+        if: steps.plan.outputs.links == 'true'
+        run: npm run links
+
+      - name: Build and publish changed data
+        if: steps.plan.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          git sparse-checkout disable
+          npm run data -- --main-site "$RUNNER_TEMP/DokkanCharacterData.json"
+          git add -- public/data/units.json public/images/thumbs data/obtainment.json data/links.json
+          if git diff --cached --quiet; then
+            echo "Already up to date."
+            exit 0
+          fi
+          npm ci --ignore-scripts
+          npm test
+          npm run build
+          git diff --cached --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Sync units from Dokkandle"
+          git push origin HEAD:main
