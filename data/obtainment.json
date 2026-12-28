@@ -790,6 +790,7 @@
   "1027751": "premium",
   "1027781": "premium",
   "1027801": "f2p",
+  "1027821": "premium",
   "1027841": "f2p",
   "1027851": "f2p",
   "1027901": "premium",
@@ -1028,6 +1029,15 @@
   "1034731": "premium",
   "1034741": "no-banner",
   "1034761": "no-banner",
+  "1034821": "premium",
   "1034861": "premium",
-  "1034871": "no-banner"
+  "1034871": "no-banner",
+  "1034901": "premium",
+  "1034961": "premium",
+  "1034991": "premium",
+  "1035001": "no-banner",
+  "1035011": "no-banner",
+  "1035021": "no-banner",
+  "1035031": "no-banner",
+  "1035041": "no-banner"
 }
